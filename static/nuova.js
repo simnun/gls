@@ -350,6 +350,10 @@ function disegnaCode() {
   const inArchivio = ARCHIVIO[S.coda] && !S.ricerca;
   $('#archivioEtichetta').textContent = inArchivio ? ARCHIVIO[S.coda] : 'Archivio';
   $('#apriArchivio').setAttribute('aria-current', inArchivio ? 'page' : 'false');
+  if (S.sezioneBase === 'coda') {
+    $$('.navigazione-basso button').forEach(b => b.removeAttribute('aria-current'));
+    $(`.navigazione-basso [data-sezione="${inArchivio ? 'archivio' : 'coda'}"]`)?.setAttribute('aria-current', 'page');
+  }
 }
 
 function disegnaMenuArchivio() {
@@ -1370,6 +1374,7 @@ function mostraSezione(sezione) {
   $('#vistaContabilita').classList.toggle('nascosto-del-tutto', !contabilita);
   $('#vistaCoda').classList.toggle('nascosto-del-tutto', giacenze || contabilita);
   $('#filtri').classList.toggle('nascosto-del-tutto', giacenze || contabilita);
+  document.body.dataset.vista = S.sezioneBase;
 }
 
 async function apriGiacenze() {
@@ -1542,7 +1547,7 @@ function disegnaContabilita() {
     </div>
     <label class="carica-file riquadro" id="cCarica">
       <input type="file" id="cFile" accept=".xlsx,.xls,.csv" class="nascosto">
-      ${ic('su')}<strong>Trascina qui il file, oppure clicca per sceglierlo</strong>
+      ${ic('su')}<strong class="solo-scrivania">Trascina qui il file, oppure clicca per sceglierlo</strong><strong class="solo-telefono-testo">Tocca per scegliere il file</strong>
     </label>
     <section class="elenco-contabile" aria-label="Analisi salvate">
       ${elenco == null ? '<p class="meta">Carico le analisi…</p>'
@@ -1744,6 +1749,9 @@ function disegnaAnalisiContabile() {
     { chiave: 'stato', nome: 'Stato GLS', valore: (x) => x.stato_gls },
     { chiave: 'controlli', nome: 'Controlli', valore: (x) => x.controlli.join('; ') },
   ];
+  // Sul telefono si puo' ordinare anche per costo della spedizione.
+  const telefono = matchMedia('(max-width: 760px)').matches;
+  if (telefono) colonne.push({ chiave: 'costo', nome: 'Costo', valore: (x) => x.costo.toFixed(2).replace('.', ',') });
   if (a.ordine) {
     const col = colonne.find(c => c.chiave === a.ordine.chiave);
     const verso = a.ordine.verso === 'asc' ? 1 : -1;
@@ -1777,7 +1785,7 @@ function disegnaAnalisiContabile() {
       <span class="conteggio">${plurale(righe.length, 'riga', 'righe')} nella vista</span>
       <button type="button" class="tasto esporta primo-piano" id="cScarica">${ic('giu')}Scarica il file analizzato</button>
     </div>
-    <section class="riquadro tabella-file" aria-label="Spedizioni del file">
+    ${telefono ? schedeContabili(d, mostrate, colonne, a, colore) : `<section class="riquadro tabella-file" aria-label="Spedizioni del file">
       <table>
         <thead><tr>${colonne.map(c => `<th><button type="button" class="ordina-colonna ${a.ordine?.chiave === c.chiave ? 'attiva' : ''}" data-ordina="${c.chiave}">${esc(c.nome)}${freccia(c.chiave)}</button></th>`).join('')}</tr></thead>
         <tbody>${mostrate.map(x => `<tr style="background:${colore(x.esito)}" ${x.tracking ? `data-tracking="${esc(x.tracking)}" tabindex="0"` : ''}>
@@ -1786,7 +1794,7 @@ function disegnaAnalisiContabile() {
           ${x.valori.map((v, j) => `<td class="${d.importi.includes(j) ? 'numero-cella' : ''}">${esc(v)}</td>`).join('')}
           <td>${esc(x.ordine)}</td><td class="stato-cella" title="${esc(x.stato_gls)}">${esc(x.stato_gls)}</td>
           <td class="controlli-cella">${x.controlli.map(esc).join('<br>')}</td></tr>`).join('')}</tbody>
-      </table>
+      </table>`}
       ${righe.length > mostrate.length ? `<div class="piede-elenco"><button type="button" class="tasto" id="cAltre">Mostra altre ${Math.min(300, righe.length - mostrate.length)} di ${righe.length - mostrate.length}</button></div>` : ''}
     </section>`;
 
@@ -1809,10 +1817,47 @@ function disegnaAnalisiContabile() {
   }));
   $('#cAltre')?.addEventListener('click', () => { a.limite += 300; disegnaAnalisiContabile(); });
   $('#cScarica').addEventListener('click', () => scaricaContabilita());
-  $$('tr[data-tracking]', vista).forEach(tr => {
+  $('#cOrdina')?.addEventListener('change', (e) => {
+    a.ordine = e.target.value ? { chiave: e.target.value, verso: a.ordine?.verso || 'asc' } : null;
+    disegnaAnalisiContabile();
+  });
+  $('#cVerso')?.addEventListener('click', () => {
+    if (!a.ordine) return;
+    a.ordine.verso = a.ordine.verso === 'asc' ? 'desc' : 'asc';
+    disegnaAnalisiContabile();
+  });
+  $$('[data-tracking]', vista).forEach(tr => {
     tr.addEventListener('click', () => apriDettaglio(tr.dataset.tracking, tr));
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') apriDettaglio(tr.dataset.tracking, tr); });
   });
+}
+
+// Sul telefono ogni spedizione del file e' una scheda colorata come la riga
+// del file scaricato; l'ordinamento si sceglie dalla tendina.
+function schedeContabili(d, mostrate, colonne, a, colore) {
+  const indice = (re) => d.intestazioni.findIndex(h => re.test(String(h || '')));
+  const iNumero = indice(/spedizion/i); const iDest = indice(/destinatar/i); const iData = indice(/^data/i);
+  const iServizio = indice(/servizio|tipologia/i);
+  const verso = a.ordine?.verso === 'desc';
+  return `<div class="ordina-telefono">
+      <label class="pillola-scelta"><span class="nascosto">Ordina per</span><select id="cOrdina" class="${a.ordine ? 'attivo' : ''}">
+        <option value="">Ordine del file</option>
+        ${colonne.map(c => `<option value="${c.chiave}" ${a.ordine?.chiave === c.chiave ? 'selected' : ''}>Ordina per ${esc(c.nome)}</option>`).join('')}
+      </select></label>
+      <button type="button" class="tasto-icona chiaro" id="cVerso" ${a.ordine ? '' : 'disabled'} aria-label="${verso ? 'Decrescente: tocca per crescente' : 'Crescente: tocca per decrescente'}">${ic(verso ? 'giu' : 'su')}</button>
+    </div>
+    <section class="schede-file" aria-label="Spedizioni del file">${mostrate.map(x => {
+      const nome = d.esiti[x.esito].nome;
+      const dettaglio = x.dettaglio && x.dettaglio !== nome ? x.dettaglio : '';
+      const v = (i) => (i >= 0 ? x.valori[i] : '');
+      return `<article class="scheda-file" style="--esito:${colore(x.esito)}" ${x.tracking ? `data-tracking="${esc(x.tracking)}" tabindex="0" role="button"` : ''}>
+        <div class="scheda-file-testa"><strong>${esc(nome)}</strong><span class="costo-scheda">${euro(x.costo)}</span></div>
+        ${dettaglio ? `<div class="piccolo">${esc(dettaglio)}</div>` : ''}
+        <div class="scheda-file-dati"><span class="mono">${esc(v(iNumero))}</span>${v(iDest) ? `<span>${esc(v(iDest))}</span>` : ''}</div>
+        <div class="meta">${[v(iData), v(iServizio), x.negozio, x.ordine].filter(Boolean).map(esc).join(' · ')}</div>
+        ${x.controlli.length ? `<div class="scheda-file-controlli">${ic('allarme')}<span>${x.controlli.map(esc).join('<br>')}</span></div>` : ''}
+      </article>`;
+    }).join('')}`;
 }
 
 async function scaricaContabilita() {
@@ -2168,6 +2213,15 @@ function collega() {
   $('#apriAnalisi').addEventListener('click', (e) => apriAnalisi(e.currentTarget));
   $('#apriArchivio').addEventListener('click', (e) => { e.stopPropagation(); apriMenu(e.currentTarget, $('#menuArchivio')); });
   $('#apriImpostazioni').addEventListener('click', (e) => { e.stopPropagation(); apriMenu(e.currentTarget, $('#menuImpostazioni')); });
+  $('#apriImpostazioniTel').addEventListener('click', (e) => { e.stopPropagation(); apriMenu(e.currentTarget, $('#menuImpostazioni')); });
+  // Sul telefono il menu e' un foglio sopra la pagina oscurata: il tocco fuori
+  // lo chiude e basta, senza aprire quello che c'e' sotto.
+  document.addEventListener('click', (e) => {
+    const aperto = $$('.menu').some(m => !m.classList.contains('nascosto-del-tutto'));
+    if (aperto && matchMedia('(max-width: 760px)').matches && !e.target.closest('.menu')) {
+      e.stopPropagation(); e.preventDefault(); chiudiMenu();
+    }
+  }, true);
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.menu-ancora')) chiudiMenu();
     if (S.selettore && !e.target.closest('.selettore-date') && !S.selettore.tasto.contains(e.target)) chiudiSelettoreDate();
@@ -2187,11 +2241,13 @@ function collega() {
   $('#filtroContrassegno').addEventListener('change', (e) => { S.filtri.cod = e.target.checked; disegna(); });
   $('#azzeraFiltri').addEventListener('click', azzeraFiltri);
   $('#esporta').addEventListener('click', esporta);
-  $$('.navigazione-basso button').forEach(b => b.addEventListener('click', () => {
+  $$('.navigazione-basso button').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
     const s = b.dataset.sezione;
     if (s === 'coda') { chiudiPannelli(); return vaiA(CODE.some(c => c.id === S.coda) ? S.coda : 'verificare'); }
     if (s === 'giacenze') { chiudiPannelli(); return apriGiacenze(); }
     if (s === 'chiedi') return alternaChat();
+    if (s === 'archivio') { chiudiPannelli(); return apriMenu(b, $('#menuArchivio')); }
     mostraSezione(s);
     apriAnalisi(b);
   }));

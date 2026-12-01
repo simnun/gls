@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#071827">
+  <meta name="format-detection" content="telephone=no">
+  <!-- Aggiunta alla schermata Home dell'iPhone si apre come un'app -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GLS Monitor">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>GLS Monitor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,6 +42,9 @@
       </button>
       <button type="button" class="tasto-icona scuro solo-telefono" id="apriRicerca" aria-label="Cerca">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      </button>
+      <button type="button" class="tasto-icona scuro solo-telefono" id="apriImpostazioniTel" aria-label="Altre funzioni" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
       </button>
       <button type="button" class="tasto-icona scuro" id="sincronizza" aria-label="Aggiorna adesso da Shopify e GLS" title="Aggiorna adesso da Shopify e GLS">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
@@ -106,6 +117,9 @@
     </button>
     <button type="button" data-sezione="giacenze">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 7.5l-8.5-4.5-8.5 4.5v9l8.5 4.5 8.5-4.5z"/><path d="M3.5 7.5l8.5 4.5 8.5-4.5M12 12v9"/></svg>Giacenze
+    </button>
+    <button type="button" data-sezione="archivio" aria-haspopup="true" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4z"/><path d="M5 9v10h14V9"/><path d="M10 13h4"/></svg>Archivio
     </button>
     <button type="button" data-sezione="analisi">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.6A9 9 0 0 1 20.4 9H15z"/></svg>Analisi

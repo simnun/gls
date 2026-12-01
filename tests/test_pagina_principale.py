@@ -28,6 +28,17 @@ class PaginaPrincipaleTests(unittest.TestCase):
         # La contabilita' si apre dal tasto con l'euro, accanto all'ora dell'aggiornamento.
         self.assertLess(corpo.index(b'id="apriContabilita"'), corpo.index(b'id="aggiornato"'))
 
+    def test_pronta_per_iphone(self):
+        _, corpo = apri("/")
+        self.assertIn(b"viewport-fit=cover", corpo)
+        self.assertIn(b'rel="apple-touch-icon"', corpo)
+        # Archivio nella barra in basso, impostazioni in testata.
+        self.assertIn(b'data-sezione="archivio"', corpo)
+        self.assertIn(b'id="apriImpostazioniTel"', corpo)
+        stato, icona = apri("/apple-touch-icon.png")
+        self.assertTrue(stato.startswith("200"))
+        self.assertTrue(icona.startswith(b"\x89PNG"))
+
     def test_il_vecchio_indirizzo_nuova_funziona_ancora(self):
         stato, corpo = apri("/nuova")
         self.assertTrue(stato.startswith("200"))

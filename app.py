@@ -374,6 +374,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             return self._serve_static("/login.html")
+        # L'icona per la schermata Home: iOS la chiede anche senza sessione.
+        if path in {"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}:
+            return self._serve_static("/apple-touch-icon.png")
         if not self._require_auth():
             return
 
