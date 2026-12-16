@@ -1015,7 +1015,10 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def _links(self, item: dict) -> dict:
         tracking = item.get("tracking_number") or ""
-        gls_url = (
+        # Il link scritto sull'ordine Shopify, quando c'e'; altrimenti la
+        # ricerca spedizioni di GLS.
+        shopify_tracking = str(item.get("tracking_url") or "").strip()
+        gls_url = shopify_tracking if shopify_tracking.lower().startswith(("https://", "http://")) else (
             "https://gls-group.com/IT/it/servizi-online/ricerca-spedizioni"
             f"?match={quote(str(tracking))}&type=NAT"
         )

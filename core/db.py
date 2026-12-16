@@ -44,6 +44,17 @@ def apre_giacenza(stato: str | None, nota: str | None = "", categoria: str | Non
 CATEGORIE_IN_MOVIMENTO = {"OUT_FOR_DELIVERY", "SCHEDULED", "IN_TRANSIT", "CORRESPONDENT", "SERVICE_AREA"}
 
 
+def _link_tracking(data: dict[str, Any]) -> str | None:
+    """Il link di tracking dell'ordine Shopify, solo se e' un indirizzo web."""
+    # Da Shopify arriva sempre (vuoto se l'ordine non ne ha uno); da una riga
+    # gia' in archivio puo' essere NULL, cioe' non ancora letto.
+    grezzo = data.get("tracking_url_shopify") if "tracking_url_shopify" in data else data.get("tracking_url")
+    if grezzo is None:
+        return None
+    link = str(grezzo).strip()
+    return link if link.lower().startswith(("https://", "http://")) else ""
+
+
 class Database:
     """Memoria del monitor su SQLite (locale) oppure Postgres/Supabase (online).
 
@@ -332,6 +343,7 @@ class Database:
             "unread_event_at": "TEXT",
             "order_cancelled_at": "TEXT",
             "replaced_by_carrier": "TEXT",
+            "tracking_url": "TEXT",
         }
         for name, decl in additions.items():
             if name not in cols:
@@ -618,6 +630,7 @@ class Database:
                 "shopify_fulfillment_status": data.get("shopify_fulfillment_status"),
                 "order_cancelled_at": data.get("order_cancelled_at"),
                 "replaced_by_carrier": data.get("replaced_by_carrier"),
+                "tracking_url": _link_tracking(data),
                 "gls_status": data.get("gls_status"),
                 "gls_note": data.get("gls_note"),
                 "gls_code": data.get("gls_code"),
@@ -652,7 +665,11 @@ class Database:
                 "manual_closed_revision", "operator_note",
                 "last_operator_action", "last_operator_action_at", "last_operator_name",
             }
-            updates = ",".join(f"{k}=excluded.{k}" for k in fields if k not in protected)
+            updates = ",".join(
+                "tracking_url=COALESCE(excluded.tracking_url, shipments.tracking_url)" if k == "tracking_url"
+                else f"{k}=excluded.{k}"
+                for k in fields if k not in protected
+            )
             conn.execute(
                 f"INSERT INTO shipments({cols}) VALUES({placeholders}) "
                 f"ON CONFLICT(tracking_number) DO UPDATE SET {updates}",
@@ -667,7 +684,7 @@ class Database:
         "customer_legacy_id", "customer_name", "customer_email", "customer_phone",
         "city", "province", "total_amount", "currency", "payment_gateways",
         "is_cod", "shopify_financial_status", "shopify_fulfillment_status",
-        "order_cancelled_at", "replaced_by_carrier", "last_seen_at",
+        "order_cancelled_at", "replaced_by_carrier", "last_seen_at", "tracking_url",
     )
 
     @staticmethod
@@ -695,6 +712,7 @@ class Database:
             "shopify_fulfillment_status": data.get("shopify_fulfillment_status"),
             "order_cancelled_at": data.get("order_cancelled_at"),
             "replaced_by_carrier": data.get("replaced_by_carrier"),
+            "tracking_url": _link_tracking(data),
             "gls_status": "In attesa di controllo GLS",
             "gls_note": "Spedizione rilevata su Shopify; il tracking GLS verra' interrogato alla prossima sincronizzazione.",
             "severity": "INFO",
@@ -725,7 +743,11 @@ class Database:
         if not items:
             return 0
         now = utcnow()
-        aggiornamenti = ",".join(f"{k}=excluded.{k}" for k in self.CAMPI_SHOPIFY_AGGIORNABILI)
+        aggiornamenti = ",".join(
+            "tracking_url=COALESCE(excluded.tracking_url, shipments.tracking_url)" if k == "tracking_url"
+            else f"{k}=excluded.{k}"
+            for k in self.CAMPI_SHOPIFY_AGGIORNABILI
+        )
         scritte = 0
         with self.connect() as conn:
             for data in items:
@@ -1042,6 +1064,35 @@ class Database:
                      AND workflow_status IN ('RESOLVED','IGNORED')"""
             )
             return int(cur.rowcount or 0)
+
+    def ordini_senza_link_tracking(self, limite: int = 200) -> list[str]:
+        """Gli ordini delle spedizioni aperte di cui non si e' ancora letto il link Shopify."""
+        with self.connect() as conn:
+            righe = conn.execute(
+                """SELECT order_gid, MAX(COALESCE(order_created_at,'')) AS quando FROM shipments
+                   WHERE closed=0 AND tracking_url IS NULL AND COALESCE(order_gid,'')<>''
+                   GROUP BY order_gid ORDER BY quando DESC LIMIT ?""",
+                (limite,),
+            ).fetchall()
+            return [r["order_gid"] for r in righe]
+
+    def salva_link_tracking(self, order_gids: list[str], link: dict[str, str]) -> int:
+        """Scrive il link Shopify (anche vuoto: letto, non c'e') sulle spedizioni degli ordini letti."""
+        scritte = 0
+        with self.connect() as conn:
+            for inizio in range(0, len(order_gids), 500):
+                blocco = order_gids[inizio:inizio + 500]
+                segnaposti = ",".join("?" for _ in blocco)
+                righe = conn.execute(
+                    f"""SELECT tracking_number FROM shipments
+                        WHERE tracking_url IS NULL AND order_gid IN ({segnaposti})""",
+                    blocco,
+                ).fetchall()
+                for r in righe:
+                    conn.execute("UPDATE shipments SET tracking_url=? WHERE tracking_number=?",
+                                 (link.get(r["tracking_number"], ""), r["tracking_number"]))
+                    scritte += 1
+        return scritte
 
     def ordini_da_ricontrollare(self) -> list[str]:
         """Gli ordini delle spedizioni aperte che non hanno mai avuto un evento.

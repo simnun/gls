@@ -316,6 +316,12 @@ class SyncEngine:
             fresh_shipments = self.shopify.extract_gls_shipments(orders)
             discovered_tracking = len(fresh_shipments)
             sostituite = self._chiudi_tracking_sostituiti(orders)
+            # Il link di tracking di Shopify anche per le spedizioni aperte piu'
+            # vecchie della finestra di lettura: e' quello che apre il dettaglio.
+            try:
+                self._completa_link_tracking()
+            except Exception as exc:  # non deve fermare la sincronizzazione
+                print(f"Recupero dei link di tracking non riuscito: {exc}")
             # Un ordine annullato toglie senso alla spedizione: la pratica esce
             # dalla coda qualunque cosa stia facendo il collo, tranne quando e'
             # fermo in giacenza e il rientro non e' ancora stato chiesto.
@@ -802,6 +808,22 @@ class SyncEngine:
                 self.db.segna_novita_gls(shipment["tracking_number"], current.get("event_at"))
             else:
                 self.db.update_workflow(shipment["tracking_number"], "NEW", None, "Sistema")
+
+    def _completa_link_tracking(self) -> int:
+        gids = self.db.ordini_senza_link_tracking()
+        if not gids:
+            return 0
+        link: dict[str, str] = {}
+        letti = []
+        for ordine in self.shopify.ordini_per_id(gids):
+            letti.append(str(ordine.get("id") or ""))
+            for f in ordine.get("fulfillments") or []:
+                for t in f.get("trackingInfo") or []:
+                    numero = str(t.get("number") or "").strip()
+                    url = str(t.get("url") or "").strip()
+                    if numero and url.lower().startswith(("https://", "http://")):
+                        link.setdefault(numero, url)
+        return self.db.salva_link_tracking([g for g in letti if g], link)
 
     def _chiudi_tracking_sostituiti(self, orders: list[dict[str, Any]]) -> int:
         """Chiude le spedizioni il cui numero non e' piu' sull'ordine Shopify.
