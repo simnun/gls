@@ -319,3 +319,27 @@ codice gira come processo sempre acceso su qualsiasi hosting a container
 (Fly.io, Render, Railway). In quel caso la porta arriva dalla variabile `PORT`,
 l'applicazione si mette in ascolto su `0.0.0.0` da sola e lo scheduler interno
 torna attivo: niente cron esterno, e nessun limite di durata.
+
+### Oggi: Render
+
+Il monitor gira su Render (servizio `gls-monitor`, branch
+`claude/determined-bell-1z8yj3`, configurazione in `render.yaml`). Per sapere
+quale versione è online basta aprire `/api/status`: il campo `versione` è il
+commit pubblicato.
+
+Su Render l'aggiornamento automatico a ogni commit è attivo, ma Render non
+riceve gli avvisi da GitHub (dicembre 2026: l'app Render su GitHub va
+ricontrollata quando si rientra nell'account). Finché non è sistemato, ogni
+aggiornamento si pubblica in uno di questi modi:
+
+- dalla dashboard di Render: **Manual Deploy → Deploy latest commit**;
+- con la chiave API di Render, senza entrare nella dashboard:
+
+  ```
+  curl -X POST -H "Authorization: Bearer $RENDER_API_KEY" \
+       https://api.render.com/v1/services/srv-dakgip942hec73ah1j6g/deploys
+  ```
+
+Per far tornare automatico il deploy: su GitHub, in *Settings → Applications →
+Installed GitHub Apps*, l'app **Render** non deve essere sospesa e deve avere
+accesso al repository `simnun/gls`.
