@@ -122,6 +122,39 @@ def _momento_build() -> str:
         return ""
 
 
+# Il monitor vive su Render. La vecchia installazione su Vercel e' rimasta
+# collegata al repository e pubblica ogni versione: senza questo blocco
+# sincronizzerebbe anche lei sullo stesso database, in parallelo a Render.
+# Vercel imposta da solo la variabile VERCEL; MONITOR_DISMESSO vale ovunque.
+INDIRIZZO_MONITOR = os.environ.get("MONITOR_INDIRIZZO", "https://gls-monitor.onrender.com").strip()
+
+
+def _installazione_dismessa() -> bool:
+    return bool(os.environ.get("VERCEL") or os.environ.get("MONITOR_DISMESSO"))
+
+
+PAGINA_DISMESSA = """<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLS Monitor</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+         font: 16px/1.5 -apple-system, system-ui, sans-serif; background: #f5f6f8; color: #172033; }
+  main { max-width: 420px; text-align: center; background: #fff; border: 1px solid #e3e6ec;
+         border-radius: 12px; padding: 32px 24px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { margin: 0 0 24px; color: #586174; }
+  a { display: inline-block; background: #1469c9; color: #fff; text-decoration: none;
+      padding: 12px 20px; border-radius: 8px; font-weight: 600; }
+</style></head>
+<body><main>
+  <h1>Il monitor si è spostato</h1>
+  <p>Questo indirizzo non è più in uso. GLS Monitor ora è qui:</p>
+  <a href="{indirizzo}">Apri GLS Monitor</a>
+</main></body></html>
+"""
+
+
 LAVORI_CONTABILI = contabilita.Lavori()
 
 
@@ -345,7 +378,24 @@ class AppHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b"{}"
         return json.loads(raw.decode("utf-8"))
 
+    def _risposta_dismessa(self) -> None:
+        """Installazione dismessa: nessuna sincronizzazione, solo il rimando a quella vera."""
+        path = urlparse(self.path).path
+        if path.startswith("/api/"):
+            return self._json({"error": "Installazione dismessa: il monitor è su " + INDIRIZZO_MONITOR,
+                               "dismessa": True, "indirizzo": INDIRIZZO_MONITOR}, 410)
+        corpo = PAGINA_DISMESSA.replace("{indirizzo}", INDIRIZZO_MONITOR).encode("utf-8")
+        self.send_response(HTTPStatus.GONE)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(corpo)
+
     def do_GET(self) -> None:
+        if _installazione_dismessa():
+            return self._risposta_dismessa()
         try:
             return self._do_GET()
         except Exception as exc:
@@ -548,6 +598,8 @@ class AppHandler(BaseHTTPRequestHandler):
         return self._serve_static(path)
 
     def do_POST(self) -> None:
+        if _installazione_dismessa():
+            return self._risposta_dismessa()
         try:
             return self._do_POST()
         except Exception as exc:
