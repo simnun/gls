@@ -509,6 +509,23 @@ class SyncEngine:
         finally:
             self.lock.release()
 
+    def riclassifica_se_regole_cambiate(self) -> dict[str, Any] | None:
+        """Riapplica le regole allo storico, ma solo se sono cambiate dall'ultima volta.
+
+        Le spedizioni chiuse non vengono piu' interrogate: se una regola
+        sbagliata ne aveva chiusa una (per esempio "non consegnata" letta come
+        consegnata), solo la rilettura dello storico la riapre.
+        """
+        import hashlib
+        from pathlib import Path
+
+        impronta = hashlib.sha256(Path(self.config.rules_path).read_bytes()).hexdigest()[:16]
+        if self.db.impostazione("regole_applicate") == impronta:
+            return None
+        esito = self.reclassify_history()
+        self.db.salva_impostazione("regole_applicate", impronta)
+        return esito
+
     def reclassify_history(self) -> dict[str, Any]:
         """Riapplica le regole correnti a tutto lo storico gia' registrato.
 

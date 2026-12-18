@@ -252,6 +252,14 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_incons_active ON inconsistencies(active, last_seen_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_incons_tracking ON inconsistencies(tracking_number, active);
 
+                -- Piccole memorie del programma, per esempio quale versione
+                -- delle regole e' gia' stata applicata allo storico.
+                CREATE TABLE IF NOT EXISTS impostazioni (
+                    chiave TEXT PRIMARY KEY,
+                    valore TEXT,
+                    aggiornato_il TEXT
+                );
+
                 CREATE TABLE IF NOT EXISTS code_overrides (
                     event_code TEXT PRIMARY KEY,
                     severity TEXT NOT NULL,
@@ -543,6 +551,19 @@ class Database:
                 "ORDER BY COALESCE(gls_checked_at,'') ASC, COALESCE(gls_event_at,last_seen_at) ASC"
             ).fetchall()
             return [self._shipment_row(dict(r)) for r in rows]
+
+    def impostazione(self, chiave: str) -> str | None:
+        with self.connect() as conn:
+            riga = conn.execute("SELECT valore FROM impostazioni WHERE chiave=?", (chiave,)).fetchone()
+            return riga["valore"] if riga else None
+
+    def salva_impostazione(self, chiave: str, valore: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT INTO impostazioni(chiave, valore, aggiornato_il) VALUES(?,?,?)
+                   ON CONFLICT(chiave) DO UPDATE SET valore=excluded.valore, aggiornato_il=excluded.aggiornato_il""",
+                (chiave, valore, utcnow()),
+            )
 
     def get_override(self, event_code: str | None) -> dict[str, Any] | None:
         if not event_code:

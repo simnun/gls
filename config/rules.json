@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "severity_order": [
     "NORMAL",
     "INFO",
@@ -22,7 +22,13 @@
         "rientro",
         "restituzione",
         "reso al mittente",
-        "ritorno al mittente"
+        "ritorno al mittente",
+        "non consegnat",
+        "non e stata consegnat",
+        "non e stato consegnat",
+        "mancata consegna",
+        "consegna non",
+        "da consegnare"
       ],
       "priority": 100
     },
@@ -284,7 +290,10 @@
         "impossibile effettuare la consegna",
         "non consegnato",
         "consegna sospesa",
-        "problema di consegna"
+        "problema di consegna",
+        "non consegnata",
+        "non e stata consegnata",
+        "non e stato consegnato"
       ],
       "action": "Verificare il motivo e contattare cliente/GLS."
     },

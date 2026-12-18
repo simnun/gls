@@ -1102,6 +1102,14 @@ def main() -> None:
     # ordine da solo: una procedura per ordine. In sottofondo, per non
     # ritardare la prima pagina.
     def _unisci_giacenze() -> None:
+        # Regole cambiate (nuovo deploy): lo storico si rilegge con quelle
+        # nuove, cosi' le spedizioni chiuse per errore si riaprono da sole.
+        try:
+            esito = ENGINE.riclassifica_se_regole_cambiate()
+            if esito:
+                print(f"Storico riletto con le regole nuove: {esito}")
+        except Exception as exc:
+            print(f"Rilettura dello storico non riuscita: {_senza_credenziali(exc)}")
         try:
             unite = DB.unisci_giacenze_doppie()
             print(f"Giacenze doppie unite all'avvio: {unite}")
